@@ -48,6 +48,10 @@ table{width:100%;border-collapse:collapse;font-size:13px}td{border-bottom:1px so
 <label>Professional expense budget<input id="pro" type="number"></label>
 <label>Personal expense budget<input id="per" type="number"></label>
 <button onclick="savePlan()">Save plan</button></div>
+<div class="box"><h2>Add-ons</h2>
+<label>New group<input id="gname" maxlength="30" placeholder="e.g. Health"></label><button onclick="addGroup()">Add group</button>
+<label>New expense type in group<select id="ng"></select></label><input id="cname" maxlength="30" placeholder="Expense name, e.g. Groceries"><input id="clim" type="number" placeholder="Monthly limit ₹"><button onclick="addCat()">Add expense type</button>
+<label>Remove an added type<select id="del"></select></label><button onclick="delCat()">Remove</button></div>
 <div class="box"><h2>Monthly limits (₹)</h2><div id="limits"></div><button onclick="saveLimits()">Save limits</button></div>
 </section>
 
@@ -65,19 +69,22 @@ table{width:100%;border-collapse:collapse;font-size:13px}td{border-bottom:1px so
 <label>The app can only remind you while it is open. Open the downloaded calendar file to get alerts when it is closed.</label></div>
 <div class="box"><h2>Backup (JSON in a .txt file)</h2><button onclick="down('money-backup.txt',pack())">Export data</button>
 <label>Restore from backup<input type="file" accept=".txt,.json" onchange="restore(this)"></label></div>
+<p style="text-align:center;color:var(--sub)">Money Tracker version 1.5</p>
 </section>
 </main>
 <nav></nav><div id="rep"></div>
 <script>
-const C=['Travel','Snacks','Food','Dress','Personality','Consumer products','Learning','Prototyping','Other work'];
-const isPro=i=>i>5,$=id=>document.getElementById(id),F=['inc','sav','inv','pro','per'];
+const VER='1.5',BASE=['Travel','Snacks','Food','Dress','Personality','Consumer products','Learning','Prototyping','Other work'];
+let C=[];const $=id=>document.getElementById(id),F=['inc','sav','inv','pro','per'];
 const day=(n=0)=>{const d=new Date();d.setDate(d.getDate()-n);return d.toLocaleDateString('en-CA')};
 const rs=n=>'₹'+Math.round(n).toLocaleString('en-IN');
 const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 let D={m:{},v:2,lim:[3000,2000,6000,3000,2000,3000,3000,5000,2000],tx:[],r:['21:30','13:00']};
 const pack=()=>JSON.stringify({...D,tx:D.tx.map(([d,c,a,n])=>{const x=[+d.replace(/-/g,''),c,a];if(n)x.push(n);return x})});
-const unpack=o=>(o.v!=2&&(o.lim=o.lim.map(x=>x*30),o.v=2),o.tx=o.tx.map(([d,c,a,n])=>[String(d).replace(/^(\d{4})(\d\d)(\d\d)$/,'$1-$2-$3'),c,a,n||'']),o);
+const fix=o=>{o.g=o.g||['Personal','Professional'];if(!o.g.some(g=>g.toLowerCase()=='lifestyle'))o.g.push('Lifestyle');o.c=o.c||BASE.map((n,i)=>[n,i>5?1:0]);while(o.lim.length<o.c.length)o.lim.push(0);return o};
+const unpack=o=>(fix(o),o.v!=2&&(o.lim=o.lim.map(x=>x*30),o.v=2),o.tx=o.tx.map(([d,c,a,n])=>[String(d).replace(/^(\d{4})(\d\d)(\d\d)$/,'$1-$2-$3'),c,a,n||'']),o);
 try{const o=JSON.parse(localStorage.getItem('money'));if(o)D=unpack(o)}catch(e){}
+fix(D);
 function save(){try{localStorage.setItem('money',pack())}catch(e){say('This browser is not saving data. Open the file in Chrome.')}draw()}
 function say(t){$('msg').textContent=t;$('msg').style.display='block';setTimeout(()=>$('msg').style.display='none',8000)}
 const sum=a=>a.reduce((s,t)=>s+t[2],0);
@@ -109,7 +116,7 @@ function draw(){
  $('gweek').innerHTML=week.map(([d,v])=>`<div class="row"><span>${d.slice(5)}</span><span>${rs(v)}</span></div><div class="bar"><i style="width:${v/top*100}%"></i></div>`).join('');
  const tx=D.tx.filter(t=>t[0].startsWith(m)),cats=C.map((c,i)=>sum(tx.filter(t=>t[1]==i))),mx=Math.max(1,...cats);
  $('gcat').innerHTML=C.map((c,i)=>`<div class="row"><span>${c}</span><span>${rs(cats[i])}</span></div><div class="bar"><i style="width:${cats[i]/mx*100}%"></i></div>`).join('');
- $('gbud').innerHTML=bar('Professional',sum(tx.filter(t=>isPro(t[1]))),p.pro||0)+bar('Personal',sum(tx.filter(t=>!isPro(t[1]))),p.per||0);
+ $('gbud').innerHTML=D.g.map((g,k)=>bar(esc(g),sum(tx.filter(t=>D.c[t[1]][1]==k)),k==0?p.per||0:k==1?p.pro||0:D.lim.reduce((x,v,i)=>x+(D.c[i][1]==k?v:0),0))).join('');
 }
 function widgets(m,p,s){
  const t=sum(D.tx.filter(x=>x[0]==day())),lim=D.lim.reduce((a,b)=>a+b,0),spent=sum(D.tx.filter(x=>x[0].startsWith(m)));
@@ -125,7 +132,7 @@ function add(){
  if(!(a>0))return say('Enter an amount above 0.');
  D.tx.push([d,i,a,$('note').value]);$('amt').value=$('note').value='';save();
  const t=sum(D.tx.filter(t=>t[0].startsWith(d.slice(0,7))&&t[1]==i));
- say(t>D.lim[i]?C[i]+' is over its monthly limit by '+rs(t-D.lim[i]):'Expense added');
+ say(D.lim[i]&&t>D.lim[i]?D.c[i][0]+' is over its monthly limit by '+rs(t-D.lim[i]):'Expense added');
 }
 function del(i){if(confirm('Delete this entry?')){D.tx.splice(i,1);save()}}
 function savePlan(){D.m[$('month').value]=Object.fromEntries(F.map(k=>[k,Math.max(0,+$(k).value)]));save();say('Plan saved')}
@@ -138,12 +145,24 @@ function ics(){
  down('money-reminders.ics',`BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//MoneyTracker//EN\r\n${ev}END:VCALENDAR`);
 }
 function report(monthly){
- const m=$('month').value,tx=D.tx.filter(t=>monthly?t[0].startsWith(m):t[0]>=day(6)&&t[0]<=day()).sort(),s=score(m),total=sum(tx),mx=Math.max(1,total);
- $('rep').innerHTML=`<h2>${monthly?'Monthly report '+m:'Weekly report '+day(6)+' to '+day()}</h2><p>Total spent: ${rs(total)}${monthly&&s?'<br>Safety score: '+s.total+'/100':''}</p>`+C.map((c,i)=>{const v=sum(tx.filter(t=>t[1]==i));return`<div class="row"><span>${c}</span><span>${rs(v)}</span></div><div class="bar"><i style="width:${v/mx*100}%"></i></div>`}).join('')+'<h2>Entries</h2><table>'+tx.map(t=>`<tr><td>${t[0]}</td><td>${C[t[1]]} ${esc(t[3])}</td><td>${rs(t[2])}</td></tr>`).join('')+'</table>';
+ const m=$('month').value,tx=D.tx.filter(t=>monthly?t[0].startsWith(m):t[0]>=day(6)&&t[0]<=day()).sort(),p=D.m[m],s=score(m),total=sum(tx);
+ const row=(a,b,c='')=>`<tr><td>${a}</td><td>${b}</td><td>${c}</td></tr>`;
+ let h=`<h1>Money Tracker</h1><h2>${monthly?'Monthly report '+m:'Weekly report '+day(6)+' to '+day()}</h2><p>Created ${day()}<br><b>Total spent: ${rs(total)}</b></p>`;
+ if(monthly&&p)h+='<h2>Summary</h2><table>'+row('Income',rs(p.inc))+row('Savings',rs(p.sav))+row('Investment',rs(p.inv))+row('Left after spending',rs(p.inc-p.sav-p.inv-total))+(s?row('Safety score',s.total+'/100'):'')+'</table>';
+ D.g.forEach((g,k)=>{const gt=tx.filter(t=>D.c[t[1]][1]==k);h+=`<h2>${esc(g)}: ${rs(sum(gt))}</h2><table>`+row('<b>Expense</b>','<b>Spent</b>',monthly?'<b>Monthly limit</b>':'')+D.c.map((c,i)=>c[1]!=k?'':row(C[i],rs(sum(gt.filter(t=>t[1]==i))),monthly?rs(D.lim[i])+(D.lim[i]&&sum(gt.filter(t=>t[1]==i))>D.lim[i]?' (over)':''):'')).join('')+'</table>'});
+ h+='<h2>Entries</h2><table>'+(tx.map(t=>row(t[0],C[t[1]]+' '+esc(t[3]),rs(t[2]))).join('')||row('No entries','',''))+'</table>';
+ $('rep').innerHTML=h+`<p>Money Tracker version ${VER}</p>`;
  window.print();
 }
-function init(){$('r1').value=D.r[0];$('r2').value=D.r[1];$('limits').innerHTML=C.map((c,i)=>`<label>${c}<input id="l${i}" type="number" value="${+D.lim[i]}"></label>`).join('');draw()}
-$('cat').innerHTML=C.map((c,i)=>`<option value="${i}">${isPro(i)?'Professional':'Personal'}: ${c}</option>`).join('');
+function cats(){C=D.c.map(x=>esc(x[0]));const keep=$('cat').value;
+ $('cat').innerHTML=D.g.map((g,k)=>`<optgroup label="${esc(g)}">`+D.c.map((c,i)=>c[1]==k?`<option value="${i}">${C[i]}</option>`:'').join('')+'</optgroup>').join('');
+ if(keep&&D.c[keep])$('cat').value=keep;
+ $('ng').innerHTML=D.g.map((g,k)=>`<option value="${k}">${esc(g)}</option>`).join('');
+ $('del').innerHTML=D.c.map((c,i)=>i<BASE.length?'':`<option value="${i}">${C[i]}</option>`).join('')}
+function addGroup(){const n=$('gname').value.trim();if(!n||D.g.some(g=>g.toLowerCase()==n.toLowerCase()))return say('Enter a new group name.');D.g.push(n);$('gname').value='';save();init();$('ng').value=D.g.length-1;say('Group added. Now add an expense to it.')}
+function addCat(){const n=$('cname').value.trim(),k=+$('ng').value;if(!n||D.c.some(c=>c[1]==k&&c[0].toLowerCase()==n.toLowerCase()))return say('Enter a new expense name.');D.c.push([n,k]);D.lim.push(Math.max(0,+$('clim').value));$('cname').value=$('clim').value='';save();init();$('cat').value=D.c.length-1;say('Expense type added')}
+function delCat(){const i=+$('del').value;if(!$('del').value)return say('No added expense types to remove.');if(D.tx.some(t=>t[1]==i))return say('It has entries. Delete those first.');if(!confirm('Remove '+D.c[i][0]+'?'))return;D.c.splice(i,1);D.lim.splice(i,1);D.tx.forEach(t=>{if(t[1]>i)t[1]--});save();init()}
+function init(){cats();$('r1').value=D.r[0];$('r2').value=D.r[1];$('limits').innerHTML=C.map((c,i)=>`<label>${c}<input id="l${i}" type="number" value="${+D.lim[i]}"></label>`).join('');draw()}
 [['home','Today'],['plan','Plan'],['graph','Graphs'],['more','Reports']].forEach(([id,n],k)=>{const b=document.createElement('button');b.textContent=n;b.className=k?'':'on';b.onclick=()=>{document.querySelectorAll('section,nav button').forEach(e=>e.classList.remove('on'));$(id).classList.add('on');b.classList.add('on');scrollTo(0,0)};document.querySelector('nav').append(b)});
 $('month').value=day().slice(0,7);$('date').value=day();init();
 let last='';setInterval(()=>{const now=new Date().toTimeString().slice(0,5);if(D.r.includes(now)&&last!=day()+now){last=day()+now;say('Time to add today’s expenses.')}},15000);
